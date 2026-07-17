@@ -1,0 +1,29 @@
+{
+  "name": "berrydev-ai",
+  "owner": {
+    "name": "BerryDev AI"
+  },
+  "metadata": {
+    "description": "Claude Code plugins from BerryDev AI"
+  },
+  "plugins": [
+    {
+      "name": "llm-wiki-memory",
+      "source": "./",
+      "description": "Capture opt-in Claude Code session memory into LLM Wiki and retrieve bounded context at session start.",
+      "version": "0.1.0",
+      "author": {
+        "name": "BerryDev AI"
+      },
+      "homepage": "https://github.com/berrydev-ai/llm-wiki-memory",
+      "repository": "https://github.com/berrydev-ai/llm-wiki-memory",
+      "license": "MIT",
+      "keywords": [
+        "llm-wiki",
+        "memory",
+        "hooks"
+      ],
+      "category": "development"
+    }
+  ]
+}

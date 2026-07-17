@@ -1,0 +1,13 @@
+{
+  "name": "llm-wiki-memory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "llm-wiki-memory": "bin/llm-wiki-memory.mjs"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node scripts/check.mjs && node --test test/package.test.mjs"
+  }
+}
