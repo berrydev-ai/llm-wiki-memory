@@ -67,6 +67,33 @@ If unusually large transcripts need more time, set
 environment that launches Claude Code. A failed write does not advance the
 cursor, so the next capture can safely retry the same unread range.
 
+## Hook logging
+
+Every hook run appends its request and response to a log file, so you can watch
+what Claude Code sends the plugin and what the plugin answers:
+
+```text
+tail -f "${CLAUDE_PLUGIN_DATA}/logs/hook.log"
+```
+
+Two environment variables control it, set in the environment that launches
+Claude Code:
+
+- `LLM_WIKI_MEMORY_LOG_LEVEL` picks the verbosity: `silent`, `error`, `warn`,
+  `info` (default), or `debug`. Each level includes the ones before it.
+  - `error`: only failures that make the hook exit nonzero.
+  - `warn`: fail-open conditions, such as SessionStart retrieval errors that
+    Claude Code never sees.
+  - `info`: one request line and one response summary line per hook run.
+  - `debug`: adds the full request JSON and the full SessionStart response
+    payload, including the retrieved wiki context.
+- `LLM_WIKI_MEMORY_LOG_FILE` moves the log somewhere else. Without it, logs go
+  to `${CLAUDE_PLUGIN_DATA}/logs/hook.log`.
+
+Captured conversation text is never written to the log at any level; capture
+entries record only status, byte cursors, and file paths. A logging failure
+never blocks a hook.
+
 ## Privacy and tokens
 
 - Capture is off until you explicitly enable the current repository.
