@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,7 +40,12 @@ function runHook(mode, input, environment) {
       [hookPath, mode],
       {
         cwd: projectRoot,
-        env: { ...process.env, ...environment },
+        env: {
+          ...process.env,
+          LLM_WIKI_MEMORY_LOG_FILE: '',
+          LLM_WIKI_MEMORY_LOG_LEVEL: '',
+          ...environment,
+        },
       },
       (error, stdout, stderr) => {
         resolve({ code: error?.code ?? 0, stdout, stderr });
@@ -149,4 +154,96 @@ test('capture reports a failure on standard error with a nonzero exit code', asy
   assert.equal(result.code, 1);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /^Error: /);
+
+  const log = await readLog(repository.dataDir);
+  assert.match(log, /ERROR hook failed \{"error":/);
+});
+
+function readLog(dataDir) {
+  return readFile(path.join(dataDir, 'logs', 'hook.log'), 'utf8');
+}
+
+test('hook logs request and response summaries at the default info level', async (t) => {
+  const searchServer = await startSearchServer();
+  try {
+    const repository = await createRepository(t, { apiBase: searchServer.apiBase });
+    const result = await runHook('session-start', {
+      cwd: repository.cwd,
+      session_id: 'logged-session',
+      transcript_path: path.join(repository.cwd, 'unused.jsonl'),
+      hook_event_name: 'SessionStart',
+    }, {
+      CLAUDE_PLUGIN_DATA: repository.dataDir,
+      LLM_WIKI_API_TOKEN: 'local-hook-token',
+    });
+
+    assert.equal(result.code, 0, result.stderr);
+    const log = await readLog(repository.dataDir);
+    assert.match(log, /INFO {2}session-start request \{"hookEvent":"SessionStart","sessionId":"logged-session"/);
+    assert.match(log, /INFO {2}session-start response \{"additionalContextCharacters":\d+\}/);
+    assert.doesNotMatch(log, /DEBUG/);
+    assert.doesNotMatch(log, /Prefer explicit repository mappings/);
+  } finally {
+    await searchServer.close();
+  }
+});
+
+test('debug level logs full request and response payloads', async (t) => {
+  const searchServer = await startSearchServer();
+  try {
+    const repository = await createRepository(t, { apiBase: searchServer.apiBase });
+    const result = await runHook('session-start', {
+      cwd: repository.cwd,
+      session_id: 'debug-session',
+      transcript_path: path.join(repository.cwd, 'unused.jsonl'),
+      hook_event_name: 'SessionStart',
+    }, {
+      CLAUDE_PLUGIN_DATA: repository.dataDir,
+      LLM_WIKI_API_TOKEN: 'local-hook-token',
+      LLM_WIKI_MEMORY_LOG_LEVEL: 'debug',
+    });
+
+    assert.equal(result.code, 0, result.stderr);
+    const log = await readLog(repository.dataDir);
+    assert.match(log, /DEBUG session-start request payload \{"input":\{"cwd":/);
+    assert.match(log, /DEBUG session-start response payload \{"output":/);
+    assert.match(log, /Prefer explicit repository mappings/);
+  } finally {
+    await searchServer.close();
+  }
+});
+
+test('error level suppresses request and response logging on success', async (t) => {
+  const repository = await createRepository(t);
+  const result = await runHook('capture', {
+    cwd: repository.cwd,
+    session_id: 'quiet-session',
+    transcript_path: path.join(repository.cwd, 'does-not-exist.jsonl'),
+    hook_event_name: 'SessionEnd',
+  }, {
+    CLAUDE_PLUGIN_DATA: repository.dataDir,
+    LLM_WIKI_MEMORY_LOG_LEVEL: 'error',
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  await assert.rejects(stat(path.join(repository.dataDir, 'logs', 'hook.log')), {
+    code: 'ENOENT',
+  });
+});
+
+test('capture logs its request and outcome at info level', async (t) => {
+  const repository = await createRepository(t);
+  const result = await runHook('capture', {
+    cwd: repository.cwd,
+    session_id: 'capture-log-session',
+    transcript_path: path.join(repository.cwd, 'does-not-exist.jsonl'),
+    hook_event_name: 'SessionEnd',
+  }, {
+    CLAUDE_PLUGIN_DATA: repository.dataDir,
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  const log = await readLog(repository.dataDir);
+  assert.match(log, /INFO {2}capture request \{"hookEvent":"SessionEnd","sessionId":"capture-log-session"/);
+  assert.match(log, /INFO {2}capture response \{"status":"disabled"\}/);
 });
