@@ -1,0 +1,19 @@
+"$schema" = "https://conductor.build/schemas/settings.repo.schema.json"
+
+[scripts]
+setup = "npm install --no-package-lock --ignore-scripts"
+archive = "true"
+run_mode = "concurrent"
+
+[scripts.run.verify]
+command = "npm test && npm run check && claude plugin validate --strict ."
+default = true
+icon = "badge-check"
+
+[scripts.run.test]
+command = "npm test"
+icon = "test-tube"
+
+[scripts.run.check]
+command = "npm run check"
+icon = "file-check"
